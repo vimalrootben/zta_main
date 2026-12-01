@@ -1,5 +1,5 @@
 """Canonical allowlisted script execution surface for the ZTA Agent."""
-from .execution_result import ScriptExecutionResult
+from .script_executor import ScriptExecutionResult, AllowlistedScriptExecutor, DemoScriptExecutor
 from .validators import ScriptValidationError, validate_script_request, ALLOWED_SCRIPT_IDS
 from .script_registry import (
     SCRIPT_REGISTRY,
@@ -13,7 +13,6 @@ from .script_registry import (
     run_demo_rule_trigger,
     run_demo_log_push,
 )
-from .script_executor import AllowlistedScriptExecutor, DemoScriptExecutor
 
 __all__ = [
     "ScriptExecutionResult",

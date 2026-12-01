@@ -37,3 +37,14 @@ Thumbs.db
 # Local Graphify generated output
 graphify-out/
 .venv-graphify/
+
+# --- scratch dir patterns added by cleanup ---
+# Scratch test dirs (run scripts\cleanup_elevated_scratch.ps1 as Admin to remove locked ones)
+.t6*/
+rt/
+rt-full/
+rt3/
+rt4/
+rt5/
+.runtime-test-temp*/
+.test-artifacts/

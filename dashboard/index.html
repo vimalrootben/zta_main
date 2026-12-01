@@ -4,6 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>ZTA Platform | Security Dashboard &amp; Policy Management</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/dashboard.css">
   <script defer src="assets/dashboard.js"></script>
 </head>
@@ -148,7 +151,7 @@
     <h3>Current processes</h3>
     <div class="table-scroll"><table><thead><tr><th>Agent</th><th>PID</th><th>Name</th><th>Path</th><th>User</th><th>Created</th><th>Parent PID</th><th>Status</th></tr></thead><tbody id="processes-body"></tbody></table></div>
     <h3>Current Windows sessions</h3>
-    <div class="table-scroll"><table><thead><tr><th>Agent</th><th>Session ID</th><th>User</th><th>Domain</th><th>State</th><th>Last observed</th></tr></thead><tbody id="sessions-body"></tbody></table></div>
+    <div class="table-scroll"><table><thead><tr><th>Agent</th><th>Session ID</th><th>User</th><th>Domain</th><th>State</th><th>Last observed</th><th id="sessions-actions-col" hidden>Action</th></tr></thead><tbody id="sessions-body"></tbody></table></div>
     <h3>Current listening/open ports</h3>
     <div class="table-scroll"><table><thead><tr><th>Agent</th><th>Port</th><th>Protocol</th><th>Local address</th><th>PID</th><th>Process</th><th>State</th><th>Last observed</th></tr></thead><tbody id="ports-body"></tbody></table></div>
     <h3>Network containment state</h3>
@@ -631,6 +634,29 @@
     </div>
     <h3>Telemetry &amp; Record Data</h3>
     <pre id="detail-body"></pre>
+  </div>
+</dialog>
+
+<!-- MODAL: Remote Windows Session Logoff Confirmation -->
+<dialog id="logoff-session-modal" class="confirm-modal">
+  <div class="modal-header danger">
+    <h2>Confirm Remote Session Logoff</h2>
+    <button id="close-logoff-modal" class="close-btn" aria-label="Close">✕</button>
+  </div>
+  <div class="modal-body">
+    <p id="logoff-session-message">This will queue a signed <code>LOGOFF_USER</code> command to the agent for verified execution.</p>
+    <div id="logoff-warning-box" class="warning-callout">
+      <div class="warning-icon">⚠️</div>
+      <div class="warning-text">
+        <strong>Security confirmation required</strong>
+        <ul id="logoff-session-detail-list"></ul>
+      </div>
+    </div>
+    <p class="subtle">The agent re-verifies session ownership immediately before execution. If the target session has ended, the command safely aborts. This action is permanently recorded in the audit log.</p>
+  </div>
+  <div class="modal-footer">
+    <button type="button" id="logoff-cancel" class="btn-secondary">Cancel</button>
+    <button type="button" id="logoff-confirm" class="btn-danger">Queue Logoff Command</button>
   </div>
 </dialog>
 

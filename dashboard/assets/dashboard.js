@@ -11,7 +11,8 @@ const state = {
   role: null, adminToken: sessionStorage.getItem('ztaAccessToken'), permissions: [],
   ruleBuilderTree: null,
   policyBuilderTree: null,
-  activeDeleteTarget: null // { type: 'rule' | 'policy', id: string, name: string }
+  activeDeleteTarget: null, // { type: 'rule' | 'policy', id: string, name: string }
+  activeLogoffTarget: null  // { agentId, agentName, username, domain, sessionId }
 };
 
 const VIEW_TITLES = {
@@ -176,7 +177,8 @@ function unlockDashboard(identity) {
   document.body.classList.remove('auth-pending');
 }
 
-const colors = ['#00749b', '#429fc0', '#007ac5', '#34cbb5', '#008779', '#f34d3f', '#e67e22', '#9b59b6'];
+// Modern SOC Palette: Cyan, Blue, Emerald, Amber, Rose, Purple, Teal, Slate
+const colors = ['#06b6d4', '#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#14b8a6', '#64748b'];
 const escapeHTML = value => String(value ?? '—').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const text = (id, value) => { const el = $(id); if (el) el.textContent = value; };
 const fmt = value => Number(value || 0).toLocaleString();
@@ -1209,17 +1211,17 @@ function charts(events) {
   let svg = `<svg viewBox="0 0 ${width} 265" role="img" aria-label="Alert counts by agent over time">`;
   for (let i=0; i<=4; i++) {
     const y = height-i*height/4;
-    svg += `<line x1="50" x2="625" y1="${y}" y2="${y}" stroke="#e2e8f0"/><text x="42" y="${y+4}" text-anchor="end" fill="#64748b" font-size="11">${Math.round(max*i/4)}</text>`;
+    svg += `<line x1="50" x2="625" y1="${y}" y2="${y}" stroke="rgba(255,255,255,0.08)"/><text x="42" y="${y+4}" text-anchor="end" fill="#64748b" font-size="11" font-family="var(--font-mono)">${Math.round(max*i/4)}</text>`;
   }
   bins.forEach((bin, index) => {
     let y = height;
     bin.forEach((count, a) => {
       const h = count/max*height;
       y -= h;
-      svg += `<rect x="${52+index*bar}" y="${y}" width="${Math.max(2,bar-4)}" height="${h}" fill="${colors[a]}"><title>${escapeHTML(agents[a][0])}: ${count} · ${escapeHTML(new Date(start+index*interval).toLocaleString())}</title></rect>`;
+      svg += `<rect x="${52+index*bar}" y="${y}" width="${Math.max(2,bar-4)}" height="${h}" fill="${colors[a % colors.length]}" rx="2"><title>${escapeHTML(agents[a][0])}: ${count} · ${escapeHTML(new Date(start+index*interval).toLocaleString())}</title></rect>`;
     });
     if (index % Math.max(1,Math.ceil(bins.length/5)) === 0) {
-      svg += `<text x="${52+index*bar}" y="237" fill="#64748b" font-size="10">${new Date(start+index*interval).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</text>`;
+      svg += `<text x="${52+index*bar}" y="237" fill="#64748b" font-size="10" font-family="var(--font-mono)">${new Date(start+index*interval).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</text>`;
     }
   });
   svg += `<text x="335" y="260" text-anchor="middle" fill="#64748b" font-size="11">${interval/60000} minute intervals · local time</text></svg>`;
@@ -1261,10 +1263,28 @@ function renderLiveAgentControls() {
     <td>${escapeHTML(process.path || '—')}</td><td>${escapeHTML([process.domain,process.username].filter(Boolean).join('\\') || '—')}</td>
     <td>${escapeHTML(process.created_at || '—')}</td><td>${escapeHTML(process.parent_pid || '—')}</td><td>${escapeHTML(process.status)}</td></tr>`).join('')
     : '<tr><td colspan="8">No live process inventory has been received.</td></tr>';
-  $('sessions-body').innerHTML = state.sessions.length ? state.sessions.map(session => `<tr>
-    <td>${escapeHTML(session.agent_id)}</td><td>${escapeHTML(session.session_id)}</td><td>${escapeHTML(session.username)}</td>
-    <td>${escapeHTML(session.domain || '—')}</td><td>${escapeHTML(session.state)}</td><td>${date(session.last_observed).toLocaleString()}</td></tr>`).join('')
-    : '<tr><td colspan="6">No live WTS session snapshot has been received.</td></tr>';
+  const canLogoff = state.permissions.includes('response:write');
+  const sessionActionsCol = $('sessions-actions-col');
+  if (sessionActionsCol) sessionActionsCol.hidden = !canLogoff;
+  $('sessions-body').innerHTML = state.sessions.length ? state.sessions.map(session => {
+    const agentRec = state.agents.find(a => a.id === session.agent_id);
+    const agentName = agentRec ? (agentRec.name || agentRec.id) : escapeHTML(session.agent_id);
+    const logoffCell = canLogoff
+      ? `<td><button class="btn-icon danger" title="Queue remote session logoff" data-logoff-agent="${escapeHTML(session.agent_id)}" data-logoff-agent-name="${escapeHTML(agentName)}" data-logoff-user="${escapeHTML(session.username)}" data-logoff-domain="${escapeHTML(session.domain || '')}" data-logoff-sid="${escapeHTML(String(session.session_id))}">⏻ Logoff</button></td>`
+      : '';
+    return `<tr><td>${escapeHTML(agentName)}</td><td>${escapeHTML(String(session.session_id))}</td><td>${escapeHTML(session.username)}</td><td>${escapeHTML(session.domain || '—')}</td><td>${escapeHTML(session.state)}</td><td>${date(session.last_observed).toLocaleString()}</td>${logoffCell}</tr>`;
+  }).join('')
+    : `<tr><td colspan="${canLogoff ? 7 : 6}">No live WTS session snapshot has been received. Sessions appear when a Windows Agent reports its active sessions via heartbeat.</td></tr>`;
+  // Attach logoff button listeners
+  $('sessions-body').querySelectorAll('[data-logoff-agent]').forEach(btn => {
+    btn.onclick = () => openLogoffSessionModal({
+      agentId: btn.dataset.logoffAgent,
+      agentName: btn.dataset.logoffAgentName,
+      username: btn.dataset.logoffUser,
+      domain: btn.dataset.logoffDomain,
+      sessionId: Number(btn.dataset.logoffSid)
+    });
+  });
   $('ports-body').innerHTML = state.listeningPorts.length ? state.listeningPorts.map(port => `<tr>
     <td>${escapeHTML(port.agent_id)}</td><td>${escapeHTML(port.port)}</td><td>${escapeHTML(port.protocol)}</td>
     <td>${escapeHTML(port.local_address)}</td><td>${escapeHTML(port.pid)}</td><td>${escapeHTML(port.process_name || '—')}</td>
@@ -1540,7 +1560,11 @@ function render() {
     }
 
     return `<tr>${cells.map(cell => `<td>${cell}</td>`).join('')}</tr>`;
-  }).join('') : `<tr><td colspan="${headings.length}" class="empty-cell">No records found for ${state.view === 'rules_policies' ? state.rulesPoliciesSubtab : state.view}. Real-time telemetry and mutations update automatically.</td></tr>`;
+  }).join('') : `<tr><td colspan="${headings.length}" class="empty-cell">${
+    state.view === 'agents' ? 'No Agents registered. Endpoints appear when real Windows Agents register with the Manager.' :
+    state.view === 'events' ? 'No events received. Telemetry records appear when connected Agents send event data.' :
+    `No records found for ${state.view === 'rules_policies' ? state.rulesPoliciesSubtab : state.view}. Real-time telemetry and mutations update automatically.`
+  }</td></tr>`;
 
   // Attach event listeners for table buttons
   const tbody = $('table-body');
@@ -2055,7 +2079,67 @@ async function downloadSecurityReport(format) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+
+// -----------------------------------------------------------------------
+// REMOTE SESSION LOGOFF — opens confirmation modal and queues command
+// -----------------------------------------------------------------------
+function openLogoffSessionModal({ agentId, agentName, username, domain, sessionId }) {
+  if (!state.permissions.includes('response:write')) {
+    showToast('Insufficient permissions: response:write required.', 'error');
+    return;
+  }
+  state.activeLogoffTarget = { agentId, agentName, username, domain, sessionId };
+  const list = $('logoff-session-detail-list');
+  if (list) {
+    list.innerHTML = [
+      `<li><strong>Agent:</strong> ${escapeHTML(agentName)} <span class="mono subtle">(${escapeHTML(agentId)})</span></li>`,
+      `<li><strong>Username:</strong> ${escapeHTML(domain ? `${domain}\\${username}` : username)}</li>`,
+      `<li><strong>Session ID:</strong> <span class="mono">${escapeHTML(String(sessionId))}</span></li>`
+    ].join('');
+  }
+  ModalController.open('logoff-session-modal');
+}
+
+async function confirmLogoffSession() {
+  const target = state.activeLogoffTarget;
+  if (!target) return;
+  const btn = $('logoff-confirm');
+  if (btn) { btn.disabled = true; btn.textContent = 'Queuing…'; }
+
+  const params = {
+    UserName: target.username,
+    ...(target.domain ? { Domain: target.domain } : {}),
+    SessionId: target.sessionId
+  };
+
+  try {
+    const response = await apiFetch('/api/zta/commands', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ agent_id: target.agentId, action: 'LOGOFF_USER', params })
+    });
+    const result = await response.json();
+    ModalController.close('logoff-session-modal');
+    if (response.ok) {
+      showToast(`LOGOFF_USER queued for ${target.username} — command ${result.command_id || result.id || '?'}`, 'success');
+    } else {
+      showToast(result.error || `Logoff rejected (${response.status}).`, 'error');
+    }
+  } catch (err) {
+    showToast(`Network error: ${err.message}`, 'error');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Queue Logoff Command'; }
+    state.activeLogoffTarget = null;
+  }
+  await refresh();
+}
+
+$('close-logoff-modal').onclick = () => ModalController.close('logoff-session-modal');
+$('logoff-cancel').onclick = () => ModalController.close('logoff-session-modal');
+$('logoff-confirm').onclick = confirmLogoffSession;
+
 // Initial start: restore a session or require login before loading protected data.
+
 (async () => {
   ModalController.init();
   const storedToken = state.adminToken;

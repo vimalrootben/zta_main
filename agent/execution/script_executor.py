@@ -1,12 +1,32 @@
 """Canonical allowlisted script executor for the ZTA Agent."""
 
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 from uuid import uuid4
 
-from zta.agent.execution.execution_result import ScriptExecutionResult
 from zta.agent.execution.script_registry import SCRIPT_REGISTRY
 from zta.agent.execution.validators import ScriptValidationError, validate_script_request
+
+
+@dataclass
+class ScriptExecutionResult:
+    """Detailed record of an allowlisted script execution."""
+    execution_id: str
+    script_id: str
+    agent_id: str
+    status: str  # PENDING, RUNNING, SUCCESS, FAILED, TIMEOUT, REJECTED
+    requested_by: str = "SOC_ADMIN"
+    source: str = "MANAGER"
+    parameters: Dict[str, Any] = field(default_factory=dict)
+    started_at: str = ""
+    completed_at: str = ""
+    exit_code: Optional[int] = None
+    stdout_summary: str = ""
+    stderr_summary: str = ""
+    verification: Optional[str] = None
+    correlation_id: str = ""
+    error: Optional[str] = None
 
 
 class AllowlistedScriptExecutor:
